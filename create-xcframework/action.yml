@@ -61,6 +61,10 @@ runs:
 
           lipo -create -output "$binary" "${binaries[@]}"
 
+          if [ -f "$binary.tbd" ]; then
+            xcrun tapi stubify --filetype=tbd-v5 "$binary" -o "$binary.tbd"
+          fi
+
           args+=(-framework "$framework")
         done
 
