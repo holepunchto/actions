@@ -14,6 +14,10 @@ inputs:
     description: 'Preview changes without writing to the Hyperdrive'
     required: false
     default: 'false'
+  min-peers:
+    description: 'Minimal synced peers before finish (default 1)'
+    required: false
+    default: '1'
   github-token:
     description: 'GitHub token'
     required: false
@@ -37,6 +41,7 @@ runs:
         INPUT_NAMESPACE: ${{ inputs.namespace }}
         INPUT_TARGET: ${{ inputs.target }}
         INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        INPUT_MIN_PEERS: ${{ inputs.min-peers }}
       shell: bash
       run: |
         if ! [[ "$INPUT_PRIMARY_KEY" =~ ^[a-fA-F0-9]{64}$ ]]; then
@@ -61,6 +66,10 @@ runs:
         fi
         if ! [[ "$INPUT_DRY_RUN" =~ ^(true|false)$ ]]; then
           echo "::error::Invalid dry-run: must be 'true' or 'false'"
+          exit 1
+        fi
+        if ! [[ "$INPUT_MIN_PEERS" =~ ^[0-9]+$ ]] || [ "$INPUT_MIN_PEERS" -lt 1 ]; then
+          echo "::error::Invalid min-peers: must be a positive integer"
           exit 1
         fi
 
@@ -88,11 +97,13 @@ runs:
         INPUT_NAMESPACE: ${{ inputs.namespace }}
         INPUT_TARGET: ${{ inputs.target }}
         INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        INPUT_MIN_PEERS: ${{ inputs.min-peers }}
       run: |
         ARGS=(
           --primary-key "$INPUT_PRIMARY_KEY"
           --name "$INPUT_NAMESPACE"
           --target "$INPUT_TARGET"
+          --min-peers "$INPUT_MIN_PEERS"
           --snapshot ci/snapshot.json
           --storage /tmp/store
           --output "$RUNNER_TEMP/pear-ci-stage.json"
