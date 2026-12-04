@@ -14,6 +14,15 @@ inputs:
   merge-multiple:
     description: Download every artifact to the same directory instead of one directory for each
     default: false
+  github-token:
+    description: Token to download from another workflow run or repository. Defaults to the current run.
+    required: false
+  repository:
+    description: The repository to download from when a github-token is given
+    default: ${{ github.repository }}
+  run-id:
+    description: The workflow run to download from when a github-token is given
+    default: ${{ github.run_id }}
 
 runs:
   using: composite
@@ -24,3 +33,6 @@ runs:
         pattern: ${{ inputs.pattern }}
         path: ${{ inputs.path }}
         merge-multiple: ${{ inputs.merge-multiple }}
+        github-token: ${{ inputs.github-token }}
+        repository: ${{ inputs.repository }}
+        run-id: ${{ inputs.run-id }}
