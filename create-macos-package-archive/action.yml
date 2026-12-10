@@ -22,9 +22,13 @@ runs:
   steps:
     - id: archive
       run: |
-        name=${NAME:-${APP%.app}}
+        app=$APP
+        while [[ "$app" == */ ]]; do
+          app=${app%/}
+        done
+        name=${NAME:-${app%.app}}
 
-        ditto -c -k --keepParent "$APP" "$name.zip"
+        ditto -c -k --keepParent "$app" "$name.zip"
 
         echo "path=$name.zip" >> $GITHUB_OUTPUT
       env:
