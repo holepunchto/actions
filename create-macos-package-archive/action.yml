@@ -1,0 +1,41 @@
+name: Create macOS package archive
+description: Archive a macOS application bundle as a .zip for distribution
+
+inputs:
+  path:
+    description: The application bundle, relative to the working directory
+    required: true
+  name:
+    description: The path of the archive without its extension, relative to the working directory. Defaults to the path of the application bundle without its extension.
+    required: false
+  attest:
+    description: Attest the build provenance of the archive, which requires the id-token and attestations write permissions
+    default: false
+
+outputs:
+  path:
+    description: The path of the archive
+    value: ${{ steps.archive.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - id: archive
+      run: |
+        app=$APP
+        while [[ "$app" == */ ]]; do
+          app=${app%/}
+        done
+        name=${NAME:-${app%.app}}
+
+        ditto -c -k --keepParent "$app" "$name.zip"
+
+        echo "path=$name.zip" >> $GITHUB_OUTPUT
+      env:
+        APP: ${{ inputs.path }}
+        NAME: ${{ inputs.name }}
+      shell: bash
+    - uses: holepunchto/actions/attest@v1
+      if: ${{ inputs.attest == 'true' }}
+      with:
+        subject-path: ${{ steps.archive.outputs.path }}
