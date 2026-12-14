@@ -1,6 +1,12 @@
 name: Bump Deps
 
 inputs:
+  commit-message:
+    description: 'commit message'
+    default: 'Bump deps'
+  title:
+    description: 'title for the PR'
+    default: 'Bump deps'
   use-create-pr:
     type: boolean
     description: 'create a PR'
@@ -36,11 +42,11 @@ runs:
       with:
         token: ${{ inputs.GITHUB_TOKEN }}
         draft: always-true # require user to manually click "ready for review" for triggering another workflow, ref. https://github.com/peter-evans/create-pull-request/blob/main/docs/concepts-guidelines.md#triggering-further-workflow-runs
-        commit-message: Bump deps
+        commit-message: ${{ inputs.commit-message }}
         committer: GitHub Actions Bot <noreply@holepunchto.com>
         author: GitHub Actions Bot <noreply@holepunchto.com>
         branch: bump-deps
         labels: ${{ inputs.labels }}
-        title: 'Bump deps'
+        title: ${{ inputs.title }}
         body: |
           Bump all deps

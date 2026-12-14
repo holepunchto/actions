@@ -3,6 +3,14 @@ name: Bump Deps
 on:
   workflow_call:
     inputs:
+      commit-message:
+        type: string
+        description: 'commit message'
+        default: 'Bump deps'
+      title:
+        type: string
+        description: 'title for the PR'
+        default: 'Bump deps'
       labels:
         type: string
         description: 'labels for the PR'
@@ -32,3 +40,5 @@ jobs:
           use-create-pr: true
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           labels: ${{ inputs.labels }}
+          commit-message: ${{ inputs.commit-message }}
+          title: ${{ inputs.title }}
