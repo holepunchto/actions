@@ -1,0 +1,196 @@
+name: Sign Pear App
+description: Sign and verify one unsigned artifact in a separate job without running the app
+
+inputs:
+  unsigned_artifact:
+    description: Exact name of the unsigned artifact in this workflow run
+    required: true
+  artifact:
+    description: Name for the signed artifact
+    required: true
+  file:
+    description: Expected app bundle or executable, MSIX or ZIP filename
+    required: true
+  identifier:
+    description: Expected macOS bundle ID or MSIX identity name
+  platform:
+    description: darwin, mas or win32
+    required: true
+  entitlements:
+    description: JSON mapping bundle-relative path patterns to entitlements
+    default: '{}'
+  dmg_artifact:
+    description: Also build and notarize a DMG with this artifact name
+  identity:
+    description: Developer ID Application or Apple Distribution signing identity
+  certificate_base64:
+    description: Base64-encoded macOS signing certificate and private key (P12)
+  certificate_password:
+    description: P12 export password
+  notarization_method:
+    description: appstore_connect or apple_id_password
+    default: appstore_connect
+  api_key_base64:
+    description: Base64-encoded App Store Connect private key
+  api_key_id:
+    description: App Store Connect key ID
+  api_issuer:
+    description: App Store Connect issuer ID
+  apple_id:
+    description: Apple ID for notarization
+  apple_password:
+    description: App-specific password
+  apple_team_id:
+    description: Apple Developer team ID
+  provisioning_profile_base64:
+    description: Base64-encoded Mac App Store provisioning profile
+  installer_identity:
+    description: Mac App Store installer signing identity
+  installer_certificate_base64:
+    description: Base64-encoded installer certificate and private key (P12)
+  installer_certificate_password:
+    description: Installer P12 export password
+  windows_signing_method:
+    description: cert_sha1 or cert_pfx
+    default: cert_sha1
+  cert_sha1:
+    description: Thumbprint of the installed Windows certificate
+  cert_pfx_base64:
+    description: Base64-encoded Windows certificate and private key (PFX)
+  cert_password:
+    description: Windows PFX password
+  zip_executable:
+    description: Executable to sign at the root of a Windows ZIP
+
+outputs:
+  artifact-id:
+    description: Signed artifact ID
+    value: ${{ steps.upload.outputs.artifact-id }}
+  dmg-artifact-id:
+    description: Signed DMG artifact ID
+    value: ${{ steps.dmg.outputs.artifact-id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check artifacts and signing target
+      shell: pwsh
+      env:
+        UNSIGNED: ${{ inputs.unsigned_artifact }}
+        SIGNED: ${{ inputs.artifact }}
+        DMG: ${{ inputs.dmg_artifact }}
+        FILE_NAME: ${{ inputs.file }}
+        PLATFORM: ${{ inputs.platform }}
+        WINDOWS_METHOD: ${{ inputs.windows_signing_method }}
+        HAS_CERT: ${{ inputs.certificate_base64 != '' }}
+        HAS_INSTALLER: ${{ inputs.installer_certificate_base64 != '' && inputs.installer_identity != '' }}
+      run: |
+        if (!$env:UNSIGNED -or !$env:SIGNED -or $env:UNSIGNED -eq $env:SIGNED) { throw 'Provide distinct unsigned and signed artifact names.' }
+        if ($env:DMG -and ($env:PLATFORM -cne 'darwin' -or $env:FILE_NAME -cnotlike '*.app' -or $env:DMG -in $env:UNSIGNED, $env:SIGNED)) {
+          throw 'A DMG requires a darwin app bundle and a distinct artifact name.'
+        }
+        if ($env:PLATFORM -ceq 'win32') {
+          if ($env:RUNNER_OS -ne 'Windows') { throw 'Use a Windows runner for win32.' }
+          if ($env:WINDOWS_METHOD -eq 'cert_sha1') { return }
+          if ($env:WINDOWS_METHOD -eq 'cert_pfx' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') { return }
+          throw 'Use cert_sha1 or run cert_pfx on a GitHub-hosted runner.'
+        }
+        if ($env:PLATFORM -cnotin 'darwin', 'mas' -or $env:RUNNER_OS -ne 'macOS' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+          throw 'Use a GitHub-hosted Mac for darwin and mas.'
+        }
+        if ($env:HAS_CERT -ne 'true') { throw 'Provide an Apple signing certificate.' }
+        if ($env:PLATFORM -ceq 'mas' -and $env:HAS_INSTALLER -ne 'true') { throw 'Provide an installer certificate and identity.' }
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.unsigned_artifact }}
+        path: ${{ runner.temp }}/pear-unsigned
+    - name: Set up macOS certificates
+      if: runner.os == 'macOS'
+      id: mac
+      uses: holepunchto/actions/setup-certificates/macos@8c9558555af5a408885fe1891dae250de1d7dcbe
+      with:
+        distribution_certificate_base64: ${{ inputs.certificate_base64 }}
+        distribution_password: ${{ inputs.certificate_password }}
+        installer_distribution_certificate_base64: ${{ inputs.installer_certificate_base64 }}
+        installer_distribution_password: ${{ inputs.installer_certificate_password }}
+        distribution_provisioning_profile_base64: ${{ inputs.provisioning_profile_base64 }}
+        notarization_method: ${{ inputs.platform == 'darwin' && inputs.notarization_method || '' }}
+        api_key_base64: ${{ inputs.api_key_base64 }}
+        api_key_id: ${{ inputs.api_key_id }}
+        api_issuer: ${{ inputs.api_issuer }}
+        apple_id: ${{ inputs.apple_id }}
+        apple_password: ${{ inputs.apple_password }}
+        apple_team_id: ${{ inputs.apple_team_id }}
+    - name: Sign and verify macOS app
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        INPUT_DIR: ${{ runner.temp }}/pear-unsigned
+        OUTPUT_DIR: ${{ runner.temp }}/pear-signed
+        FILE_NAME: ${{ inputs.file }}
+        PACKAGE_ID: ${{ inputs.identifier }}
+        PLATFORM: ${{ inputs.platform }}
+        IDENTITY: ${{ inputs.identity }}
+        ENTITLEMENTS: ${{ inputs.entitlements }}
+        DMG_ARTIFACT: ${{ inputs.dmg_artifact }}
+        INSTALLER_IDENTITY: ${{ inputs.installer_identity }}
+        PROVISIONING_PROFILE: ${{ steps.mac.outputs.provisioning-profile }}
+        KEYCHAIN_PROFILE: ${{ steps.mac.outputs.keychain-profile }}
+      run: node "$GITHUB_ACTION_PATH/macos/sign.js"
+    - name: Remove temporary macOS credentials
+      if: always() && runner.os == 'macOS' && steps.mac.outcome != 'skipped'
+      shell: bash
+      run: |
+        security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
+        rm -f "$RUNNER_TEMP"/{distribution_certificate.p12,installer_distribution_certificate.p12,mas_distribution.provisionprofile,AuthKey.p8}
+        rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/app.mas.provisionprofile"
+    - name: Set up Node.js on the Windows signer
+      if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+      uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - name: Import Windows certificate
+      if: runner.os == 'Windows' && inputs.windows_signing_method == 'cert_pfx'
+      id: windows
+      uses: holepunchto/actions/setup-certificates/windows@8c9558555af5a408885fe1891dae250de1d7dcbe
+      with:
+        signing_method: cert_pfx
+        cert_pfx_base64: ${{ inputs.cert_pfx_base64 }}
+        cert_password: ${{ inputs.cert_password }}
+    - name: Sign and verify Windows app
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        INPUT_DIR: ${{ runner.temp }}/pear-unsigned
+        OUTPUT_DIR: ${{ runner.temp }}/pear-signed
+        FILE_NAME: ${{ inputs.file }}
+        PACKAGE_ID: ${{ inputs.identifier }}
+        ZIP_EXECUTABLE: ${{ inputs.zip_executable }}
+        WINDOWS_CERT_SHA1: ${{ inputs.windows_signing_method == 'cert_sha1' && inputs.cert_sha1 || steps.windows.outputs.certificate-thumbprint }}
+      run: node "$env:GITHUB_ACTION_PATH/windows/sign.js"
+    - name: Remove temporary Windows credentials
+      if: always() && runner.os == 'Windows' && steps.windows.outcome != 'skipped' && inputs.windows_signing_method == 'cert_pfx'
+      shell: pwsh
+      env:
+        THUMBPRINT: ${{ steps.windows.outputs.certificate-thumbprint }}
+      run: |
+        Remove-Item -LiteralPath "$env:RUNNER_TEMP/cert.pfx" -Force -ErrorAction SilentlyContinue
+        if ($env:THUMBPRINT -match '^[a-f0-9]{40}$') {
+          Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:THUMBPRINT" -DeleteKey
+        }
+    - name: Upload signed artifact
+      id: upload
+      uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/pear-signed
+        if-no-files-found: error
+    - name: Upload signed disk image
+      if: inputs.dmg_artifact != ''
+      id: dmg
+      uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      with:
+        name: ${{ inputs.dmg_artifact }}
+        path: ${{ runner.temp }}/pear-dmg
+        if-no-files-found: error

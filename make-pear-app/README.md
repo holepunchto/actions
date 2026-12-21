@@ -1,6 +1,12 @@
 # Make Pear Apps :pear:
 
-GitHub Action to build Pear apps on Linux, macOS, and Windows, with code signing and artifact upload.
+For macOS and Windows releases, set `uses: holepunchto/actions/.github/workflows/make-pear-app.yml@v1` at the job level. The workflow runs `holepunchto/actions/make-pear-app@v1` with `signed: false` on a GitHub-hosted runner and signs the artifact on a separate runner.
+
+If you already build unsigned artifacts, use `holepunchto/actions/sign-pear-app@v1` as a step in a separate signing job. See the [examples and signing setup](../sign-pear-app/README.md).
+
+## Single-job action
+
+Existing callers using `holepunchto/actions/make-pear-app@v1` as a step still build and sign on the same runner. With signing enabled, the app's scripts and dependencies can access signing credentials on that runner.
 
 Signing is enabled by default on macOS and Windows; missing required certificate inputs fail before the build. For unsigned builds, explicitly set `signed: false`, omit signing credentials, and configure the app's build to skip signing when no identity or hook is supplied. Linux builds are unchanged.
 
@@ -39,6 +45,7 @@ Unless `signed: false`, provide at least one of the three certificate inputs bel
 | Input                                             | Description                                                                             | Required                                                                |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `macos_app`                                       | macOS app bundle ZIP archive to upload                                                  | No                                                                      |
+| `macos_platform`                                  | Platform for `macos_app` (`darwin` by default or `mas`)                                 | No                                                                      |
 | `macos_dmg`                                       | macOS DMG to upload                                                                     | No                                                                      |
 | `macos_dmg_artifact_name`                         | macOS DMG uploaded artifact name                                                        | No                                                                      |
 | `macos_mas_pkg`                                   | macOS MAS PKG to upload                                                                 | No                                                                      |

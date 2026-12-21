@@ -41,6 +41,10 @@ inputs:
     description: 'macOS app bundle ZIP archive to upload'
     required: false
     default: ''
+  macos_platform:
+    description: 'Electron platform for the app bundle (darwin or mas)'
+    required: false
+    default: darwin
   macos_dmg_artifact_name:
     description: 'name for the uploaded macos dmg artifact'
     required: false
@@ -311,9 +315,11 @@ runs:
       if: ${{ runner.os == 'macOS' && inputs.macos_app != '' }}
       env:
         MACOS_APP: ${{ inputs.macos_app }}
+        PLATFORM: ${{ inputs.macos_platform }}
       run: |
+        [[ "$PLATFORM" == darwin || "$PLATFORM" == mas ]] || exit 1
         ditto -c -k --sequesterRsrc --keepParent \
-          out/*-darwin-*/*.app \
+          out/*-"$PLATFORM"-*/*.app \
           "$RUNNER_TEMP/$MACOS_APP"
       shell: bash
     - name: 'Upload macOS app bundle artifact'
