@@ -36,7 +36,7 @@ jobs:
       artifact: snake-darwin-arm64-app.zip
       dmg_artifact: snake-darwin-arm64-dmg
       entitlements: |
-        {".*": {"com.apple.security.cs.allow-jit": true, "com.apple.security.cs.allow-unsigned-executable-memory": true}}
+        {"^$|[.]app$": {"com.apple.security.cs.allow-jit": true, "com.apple.security.cs.allow-unsigned-executable-memory": true}}
 
   windows:
     uses: holepunchto/actions/.github/workflows/make-pear-app.yml@v1
@@ -57,6 +57,8 @@ Omit `repository` and `ref` to build the calling commit. For a public source rep
 
 The app must [support unsigned builds](../make-pear-app/README.md). Supply an exact filename and a unique final artifact name. Downstream jobs should wait for successful signing and use the `artifact-id` and optional `dmg-artifact-id` outputs.
 
+For `Snake.app`, the signed files are `Snake-app.zip` and optionally `Snake.dmg`. If `dmg_artifact` ends in `.dmg`, it also names the disk image, for example `Keet-1.2.3-x64.dmg`.
+
 | Target              | Build output                               | What gets signed                                                                                              |
 | ------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
 | `darwin`            | One `.app` in `out/*-darwin-*/`            | Nested code and bundle, then notarization and stapling. Produces a ZIP and an optional signed, notarized DMG. |
@@ -65,7 +67,27 @@ The app must [support unsigned builds](../make-pear-app/README.md). Supply an ex
 | `win32`             | ZIP in `out/make/` or a subdirectory       | Root EXE named by `zip_executable`, then repackaged in the ZIP.                                               |
 | `darwin` or `win32` | Standalone Mach-O or EXE under `out/make/` | Outer executable only. Apps that must sign add-ons before embedding them need a separate packaging step.      |
 
-For macOS apps, `identifier` must match the bundle ID. Supply `entitlements` as a JSON object of regular expressions mapped to entitlement dictionaries. The first matching rule wins. The app path is the empty string and nested paths start with `/Contents/`. For MAS, provide the full parent sandbox and child entitlements your app requires. Keep these rules in trusted CI configuration.
+Standalone macOS executables are packaged in a ZIP to preserve execute permissions. For `file: pear`, extract `pear.zip` after downloading the artifact.
+
+For macOS apps, `identifier` must match the bundle ID. Supply `entitlements` as a JSON object of regular expressions mapped to entitlement dictionaries. The first matching rule wins. The app path is the empty string and nested paths start with `/Contents/`. Keep these rules in trusted CI configuration.
+
+### Mac App Store
+
+Use Electron's `mas` build and set `ElectronTeamID` in the app's `Info.plist` to your Apple team ID before signing. The action uses `codesign` directly, so supply the [sandbox entitlements](https://www.electronjs.org/docs/latest/tutorial/mac-app-store-submission-guide#enable-apples-app-sandbox) for the app and its helpers. Replace `TEAM_ID` and `BUNDLE_ID` with your Apple team ID and app bundle ID.
+
+```yaml
+entitlements: |
+  {
+    "^$": {
+      "com.apple.security.app-sandbox": true,
+      "com.apple.security.application-groups": ["TEAM_ID.BUNDLE_ID"]
+    },
+    "[.]app$": {
+      "com.apple.security.app-sandbox": true,
+      "com.apple.security.inherit": true
+    }
+  }
+```
 
 ## Signing credentials
 
@@ -97,4 +119,4 @@ sign-windows:
         cert_sha1: ${{ secrets.SNAKE_WINDOWS_CERT_SHA1 }}
 ```
 
-Run only trusted signing steps on this runner. See [all signing inputs](action.yml). The standalone action leaves cleanup of the unsigned artifact to the caller.
+Run only trusted signing steps on this runner. Use one signing job per artifact because calls in the same job share temporary directories. See [all signing inputs](action.yml). The standalone action leaves cleanup of the unsigned artifact to the caller.

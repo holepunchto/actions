@@ -41,7 +41,6 @@ async function main() {
 async function sign(tool, file) {
   const timestamp = 'http://timestamp.digicert.com'
   const args = ['sign', '/tr', timestamp, '/td', 'sha256', '/fd', 'sha256', '/sha1']
-  console.log(`Path to file to sign: ${file}`)
   console.log('Executing SignTool with args', { tool, args: [...args, '***'], filePath: file })
 
   const child = spawn(tool, [...args, thumbprint, file], { stdio: 'inherit' })

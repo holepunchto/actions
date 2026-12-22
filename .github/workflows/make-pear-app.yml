@@ -86,6 +86,7 @@ jobs:
         if: inputs.prepare_script != ''
         with:
           script: ${{ inputs.prepare_script }}
+          if-present: false
       - uses: holepunchto/actions/make-pear-app@v1
         with:
           signed: false

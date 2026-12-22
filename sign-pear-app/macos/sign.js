@@ -82,11 +82,11 @@ function packageDarwin(target) {
   const zip = path.join(work, 'notarize.zip')
   archive(target, zip)
   notarize(zip, isApp && target)
-  if (!isApp) return fs.renameSync(target, path.join(output, name))
+  if (!isApp) return fs.renameSync(zip, path.join(output, name + '.zip'))
 
   run('spctl', '--assess', '--type', 'execute', target)
-  archive(target, path.join(output, name + '.zip'))
-  if (process.env.DMG_ARTIFACT) createDMG(target)
+  archive(target, path.join(output, base + '-app.zip'))
+  if (process.env.DMG_ARTIFACT) createDMG(target, process.env.DMG_ARTIFACT)
 }
 
 function notarize(file, staple) {
@@ -108,9 +108,10 @@ function createInstaller(app) {
   run('pkgutil', '--check-signature', pkg)
 }
 
-function createDMG(app) {
+function createDMG(app, artifact) {
   const stage = path.join(work, 'volume')
-  const dmg = path.join(temp, 'pear-dmg', base + '.dmg')
+  const filename = artifact.endsWith('.dmg') ? path.basename(artifact) : base + '.dmg'
+  const dmg = path.join(temp, 'pear-dmg', filename)
   fs.mkdirSync(path.dirname(dmg))
   fs.mkdirSync(stage)
   fs.renameSync(app, path.join(stage, name))
@@ -122,7 +123,8 @@ function createDMG(app) {
 }
 
 function archive(file, destination) {
-  run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', file, destination)
+  const flags = isApp ? ['--keepParent'] : []
+  run('ditto', '-c', '-k', '--sequesterRsrc', ...flags, file, destination)
 }
 
 function checkBundle(app, root) {
@@ -158,13 +160,17 @@ function collectCode(app) {
       return
     }
     if (stat.isFile() && stat.nlink === 1) {
-      // Signing an app bundle also signs its main executable.
+      // Signing a bundle also signs its main executable.
       if (file !== executable && isMachO(file)) code.push(file)
       return
     }
     if (!stat.isDirectory()) throw new Error('Unexpected bundle entry')
 
     if (file.endsWith('.app')) executable = checkBundle(file, file === app)
+    if (file.endsWith('.framework')) {
+      const binary = path.join(file, path.basename(file, '.framework'))
+      if (fs.existsSync(binary)) executable = fs.realpathSync(binary)
+    }
     for (const entry of fs.readdirSync(file)) visit(path.join(file, entry), executable)
     if (/\.(app|framework|xpc|appex)$/.test(file)) code.push(file)
   }
