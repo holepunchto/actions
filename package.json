@@ -3,8 +3,7 @@
   "name": "actions",
   "scripts": {
     "format": "prettier --write . && lunte --fix",
-    "lint": "prettier --check . && lunte",
-    "test": "node --test"
+    "lint": "prettier --check . && lunte"
   },
   "repository": {
     "type": "git",

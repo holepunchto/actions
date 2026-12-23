@@ -122,7 +122,6 @@ jobs:
           NODE_AUTH_TOKEN: ${{ inputs.github_packages_scope && github.token || '' }}
         with:
           script: ${{ inputs.prepare_script }}
-          if-present: false
       - uses: holepunchto/actions/make-pear-app@v1
         env:
           SIGN_SEPARATELY: 'true'

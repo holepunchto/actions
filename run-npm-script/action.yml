@@ -5,9 +5,6 @@ inputs:
   script:
     description: npm script to run
     required: true
-  if-present:
-    description: Skip missing scripts
-    default: true
   workspaces:
     description: Run the script in all workspace packages
     default: false
@@ -28,7 +25,7 @@ runs:
         if [[ "${RUNNER_OS}" == "Windows" ]]; then
           npm_cmd="npm.cmd"
         fi
-        args=(run "${SCRIPT}" --if-present="${IF_PRESENT}")
+        args=(run "${SCRIPT}" --if-present)
         if [[ "${WORKSPACES}" == "true" ]]; then
           args+=(--workspaces)
         fi
@@ -43,7 +40,6 @@ runs:
         fi
       env:
         SCRIPT: ${{ inputs.script }}
-        IF_PRESENT: ${{ inputs.if-present }}
         WORKSPACES: ${{ inputs.workspaces }}
         INCLUDE_WORKSPACE_ROOT: ${{ inputs.include-workspace-root }}
         SFW: ${{ inputs.sfw }}
