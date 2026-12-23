@@ -92,7 +92,9 @@ jobs:
         with:
           script: ${{ inputs.prepare_script }}
           if-present: false
-      - uses: holepunchto/actions/make-pear-app@v1
+      - uses: geordangesink/actions/make-pear-app@98d23f3f3f73d45ac3088790fdb24cd5dfbfd176
+        env:
+          SIGN_SEPARATELY: 'true'
         with:
           signed: false
           script: ${{ inputs.script }}
@@ -119,7 +121,7 @@ jobs:
       artifact-id: ${{ steps.darwin.outputs.artifact-id || steps.mas.outputs.artifact-id }}
       dmg-artifact-id: ${{ steps.darwin.outputs.dmg-artifact-id }}
     steps:
-      - uses: holepunchto/actions/sign-pear-app@v1
+      - uses: geordangesink/actions/sign-pear-app@98d23f3f3f73d45ac3088790fdb24cd5dfbfd176
         if: inputs.platform == 'darwin'
         id: darwin
         with:
@@ -131,16 +133,16 @@ jobs:
           entitlements: ${{ inputs.entitlements }}
           dmg_artifact: ${{ inputs.dmg_artifact }}
           notarization_method: ${{ inputs.notarization_method }}
-          identity: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
-          certificate_base64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-          certificate_password: ${{ secrets.MACOS_P12_PASSWORD }}
+          identity: ${{ secrets.MACOS_CODESIGN_IDENTITY || secrets.MAC_CODESIGN_IDENTITY }}
+          certificate_base64: ${{ secrets.MACOS_CERTIFICATE_BASE64 || secrets.CERTIFICATE_P12 }}
+          certificate_password: ${{ secrets.MACOS_P12_PASSWORD || secrets.CERTIFICATE_PASSWORD }}
           api_key_base64: ${{ inputs.notarization_method == 'appstore_connect' && secrets.APPLE_API_PRIVATE_KEY_BASE64 || '' }}
           api_key_id: ${{ inputs.notarization_method == 'appstore_connect' && secrets.APPLE_API_KEY_ID || '' }}
           api_issuer: ${{ inputs.notarization_method == 'appstore_connect' && secrets.APPLE_API_ISSUER_ID || '' }}
-          apple_id: ${{ inputs.notarization_method == 'apple_id_password' && secrets.MACOS_APPLE_ID || '' }}
-          apple_password: ${{ inputs.notarization_method == 'apple_id_password' && secrets.MACOS_APPLE_PASSWORD || '' }}
-          apple_team_id: ${{ inputs.notarization_method == 'apple_id_password' && secrets.MACOS_APPLE_TEAM_ID || '' }}
-      - uses: holepunchto/actions/sign-pear-app@v1
+          apple_id: ${{ inputs.notarization_method == 'apple_id_password' && (secrets.MACOS_APPLE_ID || secrets.APPLE_ID) || '' }}
+          apple_password: ${{ inputs.notarization_method == 'apple_id_password' && (secrets.MACOS_APPLE_PASSWORD || secrets.APPLE_PASSWORD) || '' }}
+          apple_team_id: ${{ inputs.notarization_method == 'apple_id_password' && (secrets.MACOS_APPLE_TEAM_ID || secrets.APPLE_TEAM_ID) || '' }}
+      - uses: geordangesink/actions/sign-pear-app@98d23f3f3f73d45ac3088790fdb24cd5dfbfd176
         if: inputs.platform == 'mas'
         id: mas
         with:
@@ -182,7 +184,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.windows.outputs.artifact-id }}
     steps:
-      - uses: holepunchto/actions/sign-pear-app@v1
+      - uses: geordangesink/actions/sign-pear-app@98d23f3f3f73d45ac3088790fdb24cd5dfbfd176
         id: windows
         with:
           unsigned_artifact: ${{ needs.build-pear-app.outputs.unsigned }}
