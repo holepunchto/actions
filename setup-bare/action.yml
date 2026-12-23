@@ -16,7 +16,12 @@ inputs:
 runs:
   using: composite
   steps:
-    - run: npm install --global bare-runtime
+    - run: |
+        npm_cmd=(npm)
+        if command -v sfw >/dev/null; then
+          npm_cmd=(sfw ${{ runner.os == 'Windows' && 'npm.cmd' || 'npm' }})
+        fi
+        "${npm_cmd[@]}" install --global bare-runtime
       if: ${{ inputs.source != 'true' }}
       shell: bash
     - uses: holepunchto/actions/compile-bare@v1

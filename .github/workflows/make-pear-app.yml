@@ -118,6 +118,8 @@ jobs:
       - uses: holepunchto/actions/setup-bare@v1
       - uses: holepunchto/actions/run-npm-script@v1
         if: inputs.prepare_script != ''
+        env:
+          NODE_AUTH_TOKEN: ${{ inputs.github_packages_scope && github.token || '' }}
         with:
           script: ${{ inputs.prepare_script }}
           if-present: false
