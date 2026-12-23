@@ -24,6 +24,35 @@ on:
       notarization_method: { type: string, default: appstore_connect }
       windows_signing_method: { type: string, default: cert_sha1 }
       zip_executable: { type: string }
+    secrets:
+      MACOS_CERTIFICATE_BASE64: { required: false }
+      MACOS_P12_PASSWORD: { required: false }
+      MACOS_CODESIGN_IDENTITY: { required: false }
+      MACOS_APPLE_ID: { required: false }
+      MACOS_APPLE_PASSWORD: { required: false }
+      MACOS_APPLE_TEAM_ID: { required: false }
+      APPLE_API_PRIVATE_KEY_BASE64: { required: false }
+      APPLE_API_KEY_ID: { required: false }
+      APPLE_API_ISSUER_ID: { required: false }
+
+      CERTIFICATE_P12: { required: false }
+      CERTIFICATE_PASSWORD: { required: false }
+      MAC_CODESIGN_IDENTITY: { required: false }
+      APPLE_ID: { required: false }
+      APPLE_PASSWORD: { required: false }
+      APPLE_TEAM_ID: { required: false }
+
+      MACOS_DISTRIBUTION_CERTIFICATE_BASE64: { required: false }
+      MACOS_DISTRIBUTION_PASSWORD: { required: false }
+      MACOS_DISTRIBUTION_IDENTITY: { required: false }
+      MACOS_DISTRIBUTION_PROVISIONING_PROFILE_BASE64: { required: false }
+      MACOS_INSTALLER_DISTRIBUTION_CERTIFICATE_BASE64: { required: false }
+      MACOS_INSTALLER_DISTRIBUTION_PASSWORD: { required: false }
+      MACOS_INSTALLER_DISTRIBUTION_IDENTITY: { required: false }
+
+      WINDOWS_CERT_SHA1: { required: false }
+      WINDOWS_CERT_PFX_BASE64: { required: false }
+      WINDOWS_CERT_PASSWORD: { required: false }
     outputs:
       artifact-id:
         value: ${{ jobs.sign-macos.outputs.artifact-id || jobs.sign-windows.outputs.artifact-id }}
