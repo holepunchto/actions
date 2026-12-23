@@ -14,6 +14,7 @@ on:
       script: { type: string, default: make }
       prepare_script: { type: string }
       allow_git: { type: string, default: none }
+      github_packages_scope: { type: string }
       upgrade_key: { type: string }
       host: { type: string }
 
@@ -31,6 +32,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   build-pear-app:
@@ -81,6 +83,9 @@ jobs:
           version: 24
           allow-git: ${{ inputs.allow_git }}
           clean-install: true
+          registry-url: ${{ inputs.github_packages_scope && 'https://npm.pkg.github.com' || 'https://registry.npmjs.org' }}
+          scope: ${{ inputs.github_packages_scope }}
+          node-auth-token: ${{ inputs.github_packages_scope && github.token || '' }}
       - uses: holepunchto/actions/setup-bare@v1
       - uses: holepunchto/actions/run-npm-script@v1
         if: inputs.prepare_script != ''

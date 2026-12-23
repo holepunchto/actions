@@ -18,6 +18,7 @@ name: Release
 on: workflow_dispatch
 permissions:
   contents: read
+  packages: read
   actions: write
 
 jobs:
@@ -54,6 +55,8 @@ jobs:
 ```
 
 Omit `repository` and `ref` to build the calling commit. For a public source repository, prefer a reviewed commit SHA. Choose `x64` or `arm64`. The workflow uses Node 24, npm ci, Socket Firewall and Bare. Use `prepare_script` for an extra npm step before `script` (default `make`). The build also accepts `host` and `upgrade_key`.
+
+For private npm dependencies on GitHub Packages, set `github_packages_scope: '@holepunchto'` under `with` and grant the calling repository read access to the packages. The workflow uses its automatic GitHub token. Omit the scope to use the public npm registry.
 
 The app must [support unsigned builds](../make-pear-app/README.md). Supply an exact filename and a unique final artifact name. Downstream jobs should wait for successful signing and use the `artifact-id` and optional `dmg-artifact-id` outputs.
 
