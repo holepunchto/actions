@@ -12,7 +12,7 @@ function Assert-FileName([string]$name) {
 function Assert-Archive($archive) {
   $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
   foreach ($entry in $archive.Entries) {
-    $name = $entry.FullName.TrimEnd('/')
+    $name = $entry.FullName.Replace('\', '/').TrimEnd('/')
     foreach ($part in $name.Split('/')) { Assert-FileName $part }
     $type = ($entry.ExternalAttributes -shr 16) -band 0xf000
     if ($type -notin 0, 0x4000, 0x8000 -or ($entry.ExternalAttributes -band 0x400) -or !$names.Add($name)) {
