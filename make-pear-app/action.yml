@@ -177,6 +177,16 @@ runs:
         name: ${{ inputs.windows_msix_artifact_name || inputs.windows_msix }}
         path: out/make/**/${{ inputs.windows_msix }}
         if-no-files-found: error
+    - name: 'Create portable Windows ZIP'
+      if: runner.os == 'Windows' && inputs.script == 'package' && inputs.windows_zip != ''
+      shell: pwsh
+      env:
+        WINDOWS_ZIP: ${{ inputs.windows_zip }}
+      run: |
+        $app = @(Get-ChildItem out -Directory -Filter '*-win32-*')
+        if ($app.Count -ne 1) { throw 'Expected one packaged Windows app.' }
+        $dest = New-Item -ItemType Directory -Path out/make -Force
+        [IO.Compression.ZipFile]::CreateFromDirectory($app[0].FullName, (Join-Path $dest.FullName $env:WINDOWS_ZIP))
     - name: 'Upload Windows ZIP artifact'
       if: ${{ runner.os == 'Windows' && inputs.windows_zip != '' }}
       uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0

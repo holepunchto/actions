@@ -11,6 +11,7 @@ on:
 
       repository: { type: string, default: '${{ github.repository }}' }
       ref: { type: string }
+      source_artifact_id: { type: string }
       script: { type: string, default: make }
       prepare_script: { type: string }
       allow_git: { type: string, default: none }
@@ -97,10 +98,21 @@ jobs:
           esac >> "$GITHUB_OUTPUT"
           echo "unsigned=$unsigned" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.source_artifact_id == ''
         with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.source_artifact_id != ''
+        with:
+          artifact-ids: ${{ inputs.source_artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/pear-source
+      - name: Extract app source
+        if: inputs.source_artifact_id != ''
+        shell: bash
+        run: tar -xf - < "$RUNNER_TEMP/pear-source/source.tar"
       - uses: holepunchto/actions/node-base-extended@v1
         with:
           version: 24
@@ -112,11 +124,12 @@ jobs:
       - uses: holepunchto/actions/setup-bare@v1
       - uses: holepunchto/actions/run-npm-script@v1
         if: inputs.prepare_script != ''
-        env:
+        env: &package-auth
           NODE_AUTH_TOKEN: ${{ inputs.github_packages_scope && github.token || '' }}
         with:
           script: ${{ inputs.prepare_script }}
       - uses: holepunchto/actions/make-pear-app@v2
+        env: *package-auth
         with:
           script: ${{ inputs.script }}
           channel: ${{ inputs.channel }}
@@ -142,7 +155,7 @@ jobs:
       artifact-id: ${{ steps.darwin.outputs.artifact-id || steps.mas.outputs.artifact-id }}
       dmg-artifact-id: ${{ steps.darwin.outputs.dmg-artifact-id }}
     steps:
-      - uses: holepunchto/actions/sign-pear-app@v2
+      - uses: holepunchto/actions/sign-pear-app@v1
         if: inputs.platform == 'darwin'
         id: darwin
         with:
@@ -163,7 +176,7 @@ jobs:
           apple_id: ${{ inputs.macos_notarization_method == 'apple_id_password' && secrets.macos_apple_id || '' }}
           apple_password: ${{ inputs.macos_notarization_method == 'apple_id_password' && secrets.macos_apple_password || '' }}
           apple_team_id: ${{ inputs.macos_notarization_method == 'apple_id_password' && secrets.macos_apple_team_id || '' }}
-      - uses: holepunchto/actions/sign-pear-app@v2
+      - uses: holepunchto/actions/sign-pear-app@v1
         if: inputs.platform == 'mas'
         id: mas
         with:
@@ -205,7 +218,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.windows.outputs.artifact-id }}
     steps:
-      - uses: holepunchto/actions/sign-pear-app@v2
+      - uses: holepunchto/actions/sign-pear-app@v1
         id: windows
         with:
           unsigned_artifact: ${{ needs.build-pear-app.outputs.unsigned }}

@@ -7,8 +7,8 @@ For signed macOS and Windows releases, call `holepunchto/actions/.github/workflo
 ## Migrating from v1
 
 - **Build only** — Remove `signed` and all signing inputs. Configure the app's build script to produce unsigned files. Run it on a GitHub-hosted runner without signing credentials.
-- **Build and sign** — Move signing credentials to the reusable workflow's `secrets` mapping. Changing the step's version alone would leave the artifacts unsigned.
-- **Custom builds** — Use `holepunchto/actions/sign-pear-app@v2` in a separate signing job that downloads the unsigned artifact.
+- **Build and sign** — Pass the [signing environment's secrets by name](../sign-pear-app/README.md#signing-credentials) to the reusable workflow. Changing the step's version alone would leave the artifacts unsigned.
+- **Custom builds** — Use `holepunchto/actions/sign-pear-app@v1` in a separate signing job that downloads the unsigned artifact.
 
 If your default npm script signs during packaging, set `script` to an npm script that builds unsigned artifacts.
 
@@ -49,7 +49,7 @@ Only `channel` is required. The build runs with `NODE_ENV=production`.
 | `macos_app`      | ZIP filename and artifact name for the app bundle.                          |
 | `macos_platform` | Selects `out/*-darwin-*/*.app` (default) or `out/*-mas-*/*.app` with `mas`. |
 
-For other artifacts, specify the filename under `out/make/` or a subdirectory. The artifact name defaults to the filename. Set the corresponding name input to override it.
+For other artifacts, specify the filename under `out/make/` or a subdirectory. With `script: package`, set `windows_zip` to an exact ZIP filename to archive a single `out/*-win32-*/` directory. The artifact name defaults to the filename. Set the corresponding name input to override it.
 
 | File             | Artifact name                  |
 | ---------------- | ------------------------------ |
