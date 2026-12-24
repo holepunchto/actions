@@ -6,14 +6,10 @@ const { once } = require('events')
 const thumbprint = process.env.WINDOWS_CERT_SHA1
 if (!thumbprint) throw new Error('WINDOWS_CERT_SHA1 not set')
 
-module.exports = sign
-
-if (require.main === module) {
-  main().catch((error) => {
-    console.error(error.message)
-    process.exitCode = 1
-  })
-}
+main().catch((error) => {
+  console.error(error.message)
+  process.exitCode = 1
+})
 
 async function main() {
   const { FILE_NAME, OUTPUT_DIR, RUNNER_TEMP, ZIP_EXECUTABLE } = process.env

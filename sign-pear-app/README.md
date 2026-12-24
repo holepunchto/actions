@@ -1,13 +1,13 @@
 # Sign Pear App
 
-Call `holepunchto/actions/.github/workflows/make-pear-app.yml@v1` at the job level for one macOS or Windows target per call. For Linux, use `holepunchto/actions/make-pear-app@v1` as a step.
+Call `holepunchto/actions/.github/workflows/make-pear-app.yml@v2` at the job level for one macOS or Windows target per call. For Linux, use `holepunchto/actions/make-pear-app@v2` as a step.
 
 The [workflow](../.github/workflows/make-pear-app.yml) runs two jobs on separate runners.
 
-| Job                            | What runs                                                                                                                  | Access                                                                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `build-pear-app`               | The app's npm scripts on a GitHub-hosted runner. Uploads one `unsigned-*` artifact.                                        | Read-only repository token, no signing credentials.                                                             |
-| `sign-macos` or `sign-windows` | [`holepunchto/actions/sign-pear-app@v1`](action.yml) runs the [macOS](macos/sign.js) or [Windows](windows/sign.js) signer. | The caller's protected `release` environment and `actions: write` to delete the unsigned artifact after upload. |
+| Job                            | What runs                                                                                                                  | Access                                                                                              |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `build-pear-app`               | The app's npm scripts on a GitHub-hosted runner. Uploads one `unsigned-*` artifact.                                        | Read-only repository token, no signing credentials.                                                 |
+| `sign-macos` or `sign-windows` | [`holepunchto/actions/sign-pear-app@v2`](action.yml) runs the [macOS](macos/sign.js) or [Windows](windows/sign.js) signer. | The caller's signing environment and `actions: write` to delete the unsigned artifact after upload. |
 
 The signing job never checks out the app. Approve only trusted source revisions because the build still determines what gets signed.
 
@@ -23,14 +23,14 @@ permissions:
 
 jobs:
   macos:
-    uses: holepunchto/actions/.github/workflows/make-pear-app.yml@v1
+    uses: holepunchto/actions/.github/workflows/make-pear-app.yml@v2
     secrets:
-      MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-      MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
-      MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
-      APPLE_API_PRIVATE_KEY_BASE64: ${{ secrets.APPLE_API_PRIVATE_KEY_BASE64 }}
-      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-      APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+      macos_development_certificate_base64: ${{ secrets.SNAKE_MACOS_CERTIFICATE_BASE64 }}
+      macos_development_password: ${{ secrets.SNAKE_MACOS_P12_PASSWORD }}
+      macos_codesign_identity: ${{ secrets.SNAKE_MACOS_CODESIGN_IDENTITY }}
+      macos_api_key_base64: ${{ secrets.SNAKE_APPLE_API_PRIVATE_KEY_BASE64 }}
+      macos_api_key_id: ${{ secrets.SNAKE_APPLE_API_KEY_ID }}
+      macos_api_issuer: ${{ secrets.SNAKE_APPLE_API_ISSUER_ID }}
     with:
       repository: holepunchto/snake
       ref: main
@@ -47,9 +47,9 @@ jobs:
         {"^$|[.]app$": {"com.apple.security.cs.allow-jit": true, "com.apple.security.cs.allow-unsigned-executable-memory": true}}
 
   windows:
-    uses: holepunchto/actions/.github/workflows/make-pear-app.yml@v1
+    uses: holepunchto/actions/.github/workflows/make-pear-app.yml@v2
     secrets:
-      WINDOWS_CERT_SHA1: ${{ secrets.WINDOWS_CERT_SHA1 }}
+      windows_cert_sha1: ${{ secrets.SNAKE_WINDOWS_CERT_SHA1 }}
     with:
       repository: holepunchto/snake
       ref: main
@@ -103,17 +103,17 @@ entitlements: |
 
 ## Signing credentials
 
-Store the credentials in the calling repository's **release** environment. [Pass each required secret by name](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow) as shown above. Only the signing jobs use this environment.
+The workflow keeps the signing parameter names from `make-pear-app@v1`. Map your existing environment secrets under `secrets` in the caller, as shown above. Only the signing job selects the [environment](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow). It defaults to `release`. Set `signing_environment` under `with` if your credentials live elsewhere.
 
-- **Developer ID** — `MACOS_CERTIFICATE_BASE64`, `MACOS_P12_PASSWORD`, `MACOS_CODESIGN_IDENTITY`.
-- **Notarization** — `APPLE_API_PRIVATE_KEY_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`. For `notarization_method: apple_id_password`, use `MACOS_APPLE_ID`, `MACOS_APPLE_PASSWORD`, `MACOS_APPLE_TEAM_ID`.
-- **Mac App Store** — `MACOS_DISTRIBUTION_CERTIFICATE_BASE64`, `MACOS_DISTRIBUTION_PASSWORD`, `MACOS_DISTRIBUTION_IDENTITY`, `MACOS_DISTRIBUTION_PROVISIONING_PROFILE_BASE64`, `MACOS_INSTALLER_DISTRIBUTION_CERTIFICATE_BASE64`, `MACOS_INSTALLER_DISTRIBUTION_PASSWORD`, `MACOS_INSTALLER_DISTRIBUTION_IDENTITY`.
-- **Windows** — `WINDOWS_CERT_SHA1` selects the installed certificate on `windows-signer`. Reserve this runner for trusted signing jobs. The action sets up Node.js 24 and uses SignTool from the Windows SDK. The runner needs the SDK, PowerShell 7 for artifact and certificate checks, and access to the certificate and private key in the current user's personal store.
-- **Windows PFX** — Set `windows_signing_method: cert_pfx` and provide `WINDOWS_CERT_PFX_BASE64` and `WINDOWS_CERT_PASSWORD` to sign on a fresh GitHub-hosted Windows runner.
+- **Developer ID** — `macos_development_certificate_base64`, `macos_development_password`, `macos_codesign_identity`.
+- **Notarization** — `macos_api_key_base64`, `macos_api_key_id`, `macos_api_issuer`. For `macos_notarization_method: apple_id_password`, use `macos_apple_id`, `macos_apple_password`, `macos_apple_team_id`.
+- **Mac App Store** — Pass `macos_distribution_certificate_base64`, `macos_distribution_password`, `macos_distribution_provisioning_profile_base64`, `macos_installer_distribution_certificate_base64` and `macos_installer_distribution_password` under `secrets`. Set `macos_distribution_identity` and `macos_installer_distribution_identity` under `with`.
+- **Windows** — `windows_cert_sha1` selects the installed certificate on `windows-signer`. Reserve this runner for trusted signing jobs. The action sets up Node.js 24 and uses SignTool from the Windows SDK. The runner needs the SDK, PowerShell 7 for artifact and certificate checks, and access to the certificate and private key in the current user's personal store.
+- **Windows PFX** — Set `windows_signing_method: cert_pfx` and provide `windows_cert_pfx_base64` and `windows_cert_password` to sign on a fresh GitHub-hosted Windows runner.
 
-## Custom builds or prefixed environment secrets
+## Custom builds
 
-If your environment uses app-specific names, map them explicitly in a separate signing job. The build job must run on a GitHub-hosted runner with no signing credentials or signing environment. Use `holepunchto/actions/make-pear-app@v1` with `signed: false` and a distinct unsigned artifact name.
+If you already build unsigned artifacts, call the signing action in a separate job. Run the build on a GitHub-hosted runner with no signing credentials or signing environment.
 
 ```yaml
 sign-windows:
@@ -121,7 +121,7 @@ sign-windows:
   runs-on: windows-signer
   environment: release
   steps:
-    - uses: holepunchto/actions/sign-pear-app@v1
+    - uses: holepunchto/actions/sign-pear-app@v2
       with:
         platform: win32
         unsigned_artifact: unsigned-snake-win32-x64
