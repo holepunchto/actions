@@ -1,0 +1,234 @@
+name: Make Pear App
+
+on:
+  workflow_call:
+    inputs:
+      platform: { type: string, required: true }
+      arch: { type: string, required: true }
+      channel: { type: string, required: true }
+      file: { type: string, required: true }
+      artifact: { type: string, required: true }
+
+      repository: { type: string, default: '${{ github.repository }}' }
+      ref: { type: string }
+      source_artifact_id: { type: string }
+      script: { type: string, default: make }
+      prepare_script: { type: string }
+      allow_git: { type: string, default: none }
+      github_packages_scope: { type: string }
+      upgrade_key: { type: string }
+      host: { type: string }
+
+      identifier: { type: string }
+      entitlements: { type: string, default: '{}' }
+      dmg_artifact: { type: string }
+      signing_environment: { type: string, default: release }
+      macos_notarization_method: { type: string, default: appstore_connect }
+      macos_distribution_identity: { type: string }
+      macos_installer_distribution_identity: { type: string }
+      windows_signing_method: { type: string, default: cert_sha1 }
+      zip_executable: { type: string }
+    secrets:
+      macos_development_certificate_base64: { required: false }
+      macos_development_password: { required: false }
+      macos_codesign_identity: { required: false }
+      macos_apple_id: { required: false }
+      macos_apple_password: { required: false }
+      macos_apple_team_id: { required: false }
+      macos_api_key_base64: { required: false }
+      macos_api_key_id: { required: false }
+      macos_api_issuer: { required: false }
+
+      macos_distribution_certificate_base64: { required: false }
+      macos_distribution_password: { required: false }
+      macos_distribution_provisioning_profile_base64: { required: false }
+      macos_installer_distribution_certificate_base64: { required: false }
+      macos_installer_distribution_password: { required: false }
+
+      windows_cert_sha1: { required: false }
+      windows_cert_pfx_base64: { required: false }
+      windows_cert_password: { required: false }
+    outputs:
+      artifact-id:
+        value: ${{ jobs.sign-macos.outputs.artifact-id || jobs.sign-windows.outputs.artifact-id }}
+      dmg-artifact-id:
+        value: ${{ jobs.sign-macos.outputs.dmg-artifact-id }}
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build-pear-app:
+    runs-on: >-
+      ${{ case(
+        inputs.platform == 'win32' && inputs.arch == 'arm64', 'windows-11-arm',
+        inputs.platform == 'win32', 'windows-2025',
+        inputs.arch == 'x64', 'macos-26-intel',
+        'macos-latest') }}
+    timeout-minutes: 60
+    outputs:
+      unsigned: ${{ steps.plan.outputs.unsigned }}
+    steps:
+      - name: Select unsigned artifact
+        id: plan
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          ARCH: ${{ inputs.arch }}
+          FILE: ${{ inputs.file }}
+          ARTIFACT: ${{ inputs.artifact }}
+          DMG: ${{ inputs.dmg_artifact }}
+        run: |
+          invalid_input() { echo "::error::$1" >&2; exit 1; }
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted ]] || invalid_input 'Builds require GitHub-hosted runners'
+          [[ "$PLATFORM" =~ ^(darwin|mas|win32)$ ]] || invalid_input 'Expected darwin, mas or win32'
+          [[ "$ARCH" == arm64 || "$ARCH" == x64 ]] || invalid_input 'Expected arm64 or x64'
+          [[ "$ARTIFACT" != unsigned-* && "$ARTIFACT" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || invalid_input 'Invalid artifact name'
+          [[ "$FILE" =~ ^[a-zA-Z0-9][a-zA-Z0-9._\ -]*$ ]] || invalid_input 'Expected a filename'
+          [[ -z "$DMG" || ( "$PLATFORM" == darwin && "$DMG" != unsigned-* ) ]] || invalid_input 'Invalid DMG request'
+
+          unsigned="unsigned-$ARTIFACT-$GITHUB_RUN_ATTEMPT"
+          case "$PLATFORM:$FILE" in
+            darwin:*.app|mas:*.app) unsigned+=.zip; echo "macos_app=$unsigned" ;;
+            win32:*.msix) echo "windows_msix=$FILE" ;;
+            win32:*.zip) echo "windows_zip=$FILE" ;;
+            win32:*.exe|darwin:*) echo "standalone=$FILE" ;;
+            *) invalid_input 'Unsupported file for this platform' ;;
+          esac >> "$GITHUB_OUTPUT"
+          echo "unsigned=$unsigned" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.source_artifact_id == ''
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.source_artifact_id != ''
+        with:
+          artifact-ids: ${{ inputs.source_artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/pear-source
+      - name: Extract app source
+        if: inputs.source_artifact_id != ''
+        shell: bash
+        run: tar -xf - < "$RUNNER_TEMP/pear-source/source.tar"
+      - uses: holepunchto/actions/node-base-extended@v1
+        with:
+          version: 24
+          allow-git: ${{ inputs.allow_git }}
+          clean-install: true
+          registry-url: ${{ inputs.github_packages_scope && 'https://npm.pkg.github.com' || 'https://registry.npmjs.org' }}
+          scope: ${{ inputs.github_packages_scope }}
+          node-auth-token: ${{ inputs.github_packages_scope && github.token || '' }}
+      - uses: holepunchto/actions/setup-bare@v1
+      - uses: holepunchto/actions/run-npm-script@v1
+        if: inputs.prepare_script != ''
+        env: &package-auth
+          NODE_AUTH_TOKEN: ${{ inputs.github_packages_scope && github.token || '' }}
+        with:
+          script: ${{ inputs.prepare_script }}
+      - uses: geordangesink/actions/make-pear-app@74063fec78dada25dd0a425b90aca1b0f7bef22d
+        env: *package-auth
+        with:
+          script: ${{ inputs.script }}
+          channel: ${{ inputs.channel }}
+          upgrade_key: ${{ inputs.upgrade_key }}
+          host: ${{ inputs.host }}
+          macos_platform: ${{ inputs.platform }}
+          macos_app: ${{ steps.plan.outputs.macos_app }}
+          windows_msix: ${{ steps.plan.outputs.windows_msix }}
+          windows_msix_artifact_name: ${{ steps.plan.outputs.unsigned }}
+          windows_zip: ${{ steps.plan.outputs.windows_zip }}
+          windows_zip_artifact_name: ${{ steps.plan.outputs.unsigned }}
+          standalone: ${{ steps.plan.outputs.standalone }}
+          standalone_artifact_name: ${{ steps.plan.outputs.unsigned }}
+
+  sign-macos:
+    needs: build-pear-app
+    if: inputs.platform == 'darwin' || inputs.platform == 'mas'
+    environment: ${{ inputs.signing_environment }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions: { actions: write }
+    outputs:
+      artifact-id: ${{ steps.darwin.outputs.artifact-id || steps.mas.outputs.artifact-id }}
+      dmg-artifact-id: ${{ steps.darwin.outputs.dmg-artifact-id }}
+    steps:
+      - uses: geordangesink/actions/sign-pear-app@74063fec78dada25dd0a425b90aca1b0f7bef22d
+        if: inputs.platform == 'darwin'
+        id: darwin
+        with:
+          unsigned_artifact: ${{ needs.build-pear-app.outputs.unsigned }}
+          artifact: ${{ inputs.artifact }}
+          file: ${{ inputs.file }}
+          identifier: ${{ inputs.identifier }}
+          platform: ${{ inputs.platform }}
+          entitlements: ${{ inputs.entitlements }}
+          dmg_artifact: ${{ inputs.dmg_artifact }}
+          notarization_method: ${{ inputs.macos_notarization_method }}
+          identity: ${{ secrets.macos_codesign_identity }}
+          certificate_base64: ${{ secrets.macos_development_certificate_base64 }}
+          certificate_password: ${{ secrets.macos_development_password }}
+          api_key_base64: ${{ inputs.macos_notarization_method == 'appstore_connect' && secrets.macos_api_key_base64 || '' }}
+          api_key_id: ${{ inputs.macos_notarization_method == 'appstore_connect' && secrets.macos_api_key_id || '' }}
+          api_issuer: ${{ inputs.macos_notarization_method == 'appstore_connect' && secrets.macos_api_issuer || '' }}
+          apple_id: ${{ inputs.macos_notarization_method == 'apple_id_password' && secrets.macos_apple_id || '' }}
+          apple_password: ${{ inputs.macos_notarization_method == 'apple_id_password' && secrets.macos_apple_password || '' }}
+          apple_team_id: ${{ inputs.macos_notarization_method == 'apple_id_password' && secrets.macos_apple_team_id || '' }}
+      - uses: geordangesink/actions/sign-pear-app@74063fec78dada25dd0a425b90aca1b0f7bef22d
+        if: inputs.platform == 'mas'
+        id: mas
+        with:
+          unsigned_artifact: ${{ needs.build-pear-app.outputs.unsigned }}
+          artifact: ${{ inputs.artifact }}
+          file: ${{ inputs.file }}
+          identifier: ${{ inputs.identifier }}
+          platform: ${{ inputs.platform }}
+          entitlements: ${{ inputs.entitlements }}
+          identity: ${{ inputs.macos_distribution_identity }}
+          certificate_base64: ${{ secrets.macos_distribution_certificate_base64 }}
+          certificate_password: ${{ secrets.macos_distribution_password }}
+          provisioning_profile_base64: ${{ secrets.macos_distribution_provisioning_profile_base64 }}
+          installer_identity: ${{ inputs.macos_installer_distribution_identity }}
+          installer_certificate_base64: ${{ secrets.macos_installer_distribution_certificate_base64 }}
+          installer_certificate_password: ${{ secrets.macos_installer_distribution_password }}
+      - &delete-intermediate
+        name: Delete intermediate artifact
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          UNSIGNED: ${{ needs.build-pear-app.outputs.unsigned }}
+        with:
+          script: |
+            const name = process.env.UNSIGNED
+            if (!name.startsWith('unsigned-')) throw new Error('Expected an unsigned artifact')
+            const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+              ...context.repo, run_id: context.runId, name
+            })
+            const artifact = data.artifacts.find(item => item.name === name)
+            if (artifact) await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id: artifact.id })
+
+  sign-windows:
+    needs: build-pear-app
+    if: inputs.platform == 'win32'
+    environment: ${{ inputs.signing_environment }}
+    runs-on: ${{ case(inputs.windows_signing_method == 'cert_sha1', 'windows-signer', 'windows-2025') }}
+    timeout-minutes: 30
+    permissions: { actions: write }
+    outputs:
+      artifact-id: ${{ steps.windows.outputs.artifact-id }}
+    steps:
+      - uses: geordangesink/actions/sign-pear-app@74063fec78dada25dd0a425b90aca1b0f7bef22d
+        id: windows
+        with:
+          unsigned_artifact: ${{ needs.build-pear-app.outputs.unsigned }}
+          artifact: ${{ inputs.artifact }}
+          file: ${{ inputs.file }}
+          identifier: ${{ inputs.identifier }}
+          platform: ${{ inputs.platform }}
+          windows_signing_method: ${{ inputs.windows_signing_method }}
+          cert_sha1: ${{ inputs.windows_signing_method == 'cert_sha1' && secrets.windows_cert_sha1 || '' }}
+          cert_pfx_base64: ${{ inputs.windows_signing_method == 'cert_pfx' && secrets.windows_cert_pfx_base64 || '' }}
+          cert_password: ${{ inputs.windows_signing_method == 'cert_pfx' && secrets.windows_cert_password || '' }}
+          zip_executable: ${{ inputs.zip_executable }}
+      - *delete-intermediate
